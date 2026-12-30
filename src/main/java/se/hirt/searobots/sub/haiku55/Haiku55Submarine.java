@@ -89,7 +89,7 @@ public final class Haiku55Submarine implements SubmarineController {
 	private static final double FUSE_RADIUS = 12.0;
 	private static final double PING_MAX_RANGE = 4_000.0;
 	private static final double PING_BELOW_QUALITY = 0.6;
-	private static final double SCOOT_SECONDS = 60.0;
+	private static final double SCOOT_SECONDS = 0.0;
 	/** Longest time a torpedo can run (fuel is 240 s); a safety cap on the own-torpedo count. */
 	private static final double OWN_TORPEDO_MAX_SECONDS = 250.0;
 	private static final double OPEN_TURN_DEGREES = 120.0;
@@ -344,7 +344,8 @@ public final class Haiku55Submarine implements SubmarineController {
 		output.launchTorpedo(new TorpedoLaunchCommand(bearing, 0.0, FUSE_RADIUS, mission));
 		lastFireTick = tick;
 
-		// The enemy answers a launch within seconds, so break away from its bearing for a while.
+		// Firing ends any evasion hold: SCOOT_SECONDS of 0 was measured best (a 60 s or 120 s break-away
+		// kept the boat running instead of attacking).
 		threatBearing = bearing;
 		threatUntil = tick / tickHz + SCOOT_SECONDS;
 	}
