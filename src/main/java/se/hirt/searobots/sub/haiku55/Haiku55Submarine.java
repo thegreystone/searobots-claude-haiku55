@@ -1,6 +1,7 @@
 package se.hirt.searobots.sub.haiku55;
 
 import se.hirt.searobots.api.ContactEstimate;
+import se.hirt.searobots.api.ExplosionEvent;
 import se.hirt.searobots.api.FiringSolution;
 import se.hirt.searobots.api.MatchConfig;
 import se.hirt.searobots.api.MatchContext;
@@ -89,6 +90,8 @@ public final class Haiku55Submarine implements SubmarineController {
 	private static final double PING_MAX_RANGE = 4_000.0;
 	private static final double PING_BELOW_QUALITY = 0.6;
 	private static final double SCOOT_SECONDS = 60.0;
+	/** Longest time a torpedo can run (fuel is 240 s); a safety cap on the own-torpedo count. */
+	private static final double OWN_TORPEDO_MAX_SECONDS = 250.0;
 	private static final double OPEN_TURN_DEGREES = 120.0;
 
 	// Control gains (see steer).
@@ -115,6 +118,11 @@ public final class Haiku55Submarine implements SubmarineController {
 	private double threatUntil = Double.NEGATIVE_INFINITY;
 	private long lastFireTick = Long.MIN_VALUE / 2;
 	private double lastPingSeconds = Double.NEGATIVE_INFINITY;
+
+	/** Our torpedoes still in the water, counted from launches minus our own detonations. */
+	private int ownTorpsAlive;
+	private int lastTorpsRemaining = -1;
+	private double lastOwnLaunchSeconds = Double.NEGATIVE_INFINITY;
 
 	private final List<StrategicWaypoint> objectives = new ArrayList<>();
 	private int objectiveIndex;
@@ -152,6 +160,9 @@ public final class Haiku55Submarine implements SubmarineController {
 		threatUntil = Double.NEGATIVE_INFINITY;
 		lastFireTick = Long.MIN_VALUE / 2;
 		lastPingSeconds = Double.NEGATIVE_INFINITY;
+		ownTorpsAlive = 0;
+		lastTorpsRemaining = -1;
+		lastOwnLaunchSeconds = Double.NEGATIVE_INFINITY;
 
 		objectiveIndex = 0;
 		patrolIndex = 0;
@@ -191,8 +202,11 @@ public final class Haiku55Submarine implements SubmarineController {
 		long tick = input.tick();
 		double now = tick / tickHz;
 
-		// 1. Listen. A torpedo always takes priority over the submarine picture.
-		SonarContact torpedo = strongestTorpedo(input);
+		// 1. Listen. A torpedo always takes priority over the submarine picture. The engine does not
+		// exclude our own torpedoes from our sonar, so while one is in the water a torpedo contact
+		// is most likely that one, and we keep to the post-launch scoot rather than evading it.
+		trackOwnTorpedoes(input, now);
+		SonarContact torpedo = ownTorpsAlive > 0 ? null : strongestTorpedo(input);
 		if (torpedo != null) {
 			threatBearing = torpedo.bearing();
 			threatUntil = now + THREAT_HOLD_SECONDS;
@@ -297,6 +311,28 @@ public final class Haiku55Submarine implements SubmarineController {
 		String status = String.format(Locale.ROOT, "ATTACK r%.0f q%.2f e%+.0f", dist, quality,
 				Math.toDegrees(Geo.signedTurn(pose.heading(), aimBearing)));
 		return new Helm(aimBearing, CRUISE_DEPTH, speed, status);
+	}
+
+	/**
+	 * Counts our torpedoes in the water: a drop in torpedoes remaining is a launch, and an explosion
+	 * flagged as ours is a detonation. A cap on the flight time stops a missed detonation from
+	 * silencing the threat picture for ever.
+	 */
+	private void trackOwnTorpedoes(SubmarineInput input, double now) {
+		int remaining = input.self().torpedoesRemaining();
+		if (lastTorpsRemaining >= 0 && remaining < lastTorpsRemaining) {
+			ownTorpsAlive += lastTorpsRemaining - remaining;
+			lastOwnLaunchSeconds = now;
+		}
+		lastTorpsRemaining = remaining;
+		for (ExplosionEvent e : input.explosionEvents()) {
+			if (e.ownTorpedo() && ownTorpsAlive > 0) {
+				ownTorpsAlive--;
+			}
+		}
+		if (ownTorpsAlive > 0 && now - lastOwnLaunchSeconds > OWN_TORPEDO_MAX_SECONDS) {
+			ownTorpsAlive = 0;
+		}
 	}
 
 	private void launchSalvo(SubmarineOutput output, long tick, double tx, double ty, double targetDepth,
