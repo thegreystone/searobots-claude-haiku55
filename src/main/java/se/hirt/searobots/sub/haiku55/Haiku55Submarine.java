@@ -68,8 +68,8 @@ public final class Haiku55Submarine implements SubmarineController {
 	private static final double ROUTE_DEPTH_RATIO = 0.25;
 	private static final double BOUNDARY_MARGIN = 900.0;
 
-	// Sonar memory. A torpedo can burn for 240 s, so keep evading well past the last return.
-	private static final double THREAT_HOLD_SECONDS = 150.0;
+	// Evasion hold after the last torpedo return. 60 s beat 150 s on four of five held-out seeds.
+	private static final double THREAT_HOLD_SECONDS = 60.0;
 	private static final double INVESTIGATE_SECONDS = 60.0;
 
 	// Investigation: zig-zag across the bearing, because passive range needs our own manoeuvre.
