@@ -49,6 +49,7 @@ public final class Haiku55Submarine implements SubmarineController {
 	private static final double DEEPEST_DEPTH = -330.0;
 	private static final double SHALLOWEST_DEPTH = -25.0;
 	private static final double FLOOR_CLEARANCE = 30.0;
+	private static final double EVADE_FLOOR_CLEARANCE = 60.0;
 	private static final double LOOKAHEAD_METRES = 500.0;
 	private static final double LOOKAHEAD_STEP = 100.0;
 
@@ -420,7 +421,8 @@ public final class Haiku55Submarine implements SubmarineController {
 			heading = clearestHeading(p, helm.heading());
 		}
 		double floor = shallowestFloorAhead(p, heading);
-		double depth = Math.max(helm.depth(), floor + FLOOR_CLEARANCE);
+		double clearance = "EVADE".equals(helm.status()) ? EVADE_FLOOR_CLEARANCE : FLOOR_CLEARANCE;
+		double depth = Math.max(helm.depth(), floor + clearance);
 		return new Helm(heading, clampDepth(depth), helm.speed(), helm.status());
 	}
 
